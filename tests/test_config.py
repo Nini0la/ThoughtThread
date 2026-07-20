@@ -28,3 +28,15 @@ def test_read_aloud_settings_accept_voice_and_rate(monkeypatch):
 
     assert settings.speech_voice == "Samantha"
     assert settings.speech_rate == 190
+
+
+def test_personal_wispr_hotkey_and_sample_rate_aliases(monkeypatch):
+    monkeypatch.delenv("HOTKEY", raising=False)
+    monkeypatch.delenv("AUDIO_SAMPLE_RATE", raising=False)
+    monkeypatch.setenv("PUSH_TO_TALK_HOTKEY", "<cmd>+space")
+    monkeypatch.setenv("SAMPLE_RATE_HZ", "22050")
+
+    settings = Settings.from_env()
+
+    assert settings.hotkey == "<cmd>+space"
+    assert settings.audio_sample_rate == 22050

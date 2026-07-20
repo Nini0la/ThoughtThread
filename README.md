@@ -2,23 +2,23 @@
 
 A macOS-first assistant for short-term cognitive continuity. It captures thoughts, tasks, reminders, questions, and current context, then answers lightweight retrieval questions from recent local memory.
 
-The core assistant is text-first. Voice capture is only an input layer that records audio, transcribes it, and passes the transcript through the same `capture(text)` / `ask(question)` pipeline.
+The core assistant combines explicit memory capture, push-to-talk dictation, and
+local selected-text read-aloud. Dictation actions create structured events and
+linked memory projections without claiming that inserted text was sent.
 
 ## Status
 
-Phase 1 text MVP is implemented:
+Implemented on the unified-voice branch:
 
 - capture text into SQLite
 - classify entries as `TASK`, `CONTEXT`, `REMINDER`, `QUESTION`, or `NOTE`
 - retrieve by recency, keyword, entry type, and open/done status
 - mark the most recent open task done
-
-Phase 2 voice adapters are scaffolded:
-
-- global hotkey listener
-- microphone recording
-- Azure OpenAI Whisper transcription
-- transcript routing through the same text pipeline
+- immutable interaction events and linked memory projections
+- hold-to-record dictation with Azure OpenAI Whisper
+- application-aware rewriting with raw-transcript fallback
+- clipboard-safe insertion into the focused application
+- local macOS selected-text read-aloud with pause/resume and stop
 
 ## Setup
 
@@ -46,7 +46,9 @@ WHISPER_DEPLOYMENT_NAME=whisper
 GPT_DEPLOYMENT_NAME=gpt-4o-mini
 ```
 
-`AZURE_OPENAI_API_KEY` is optional if your local Azure identity has access to the Azure OpenAI resource. In that case, the app uses `DefaultAzureCredential`.
+`AZURE_OPENAI_API_KEY` is optional if your local Azure identity has access to
+the Azure OpenAI resource. Set `USE_AZURE_AD_AUTH=true` to use
+`DefaultAzureCredential`.
 
 ## macOS Permissions
 
@@ -80,7 +82,7 @@ Let the router decide whether text is capture or retrieval:
 uv run thoughtthread text "What did I say about email?"
 ```
 
-Record once and route the transcript:
+Record once and route the transcript as explicit memory input:
 
 ```bash
 uv run thoughtthread voice-once
@@ -92,10 +94,10 @@ Run the hotkey listener:
 uv run thoughtthread listen
 ```
 
-The background listener supports voice capture and local selected-text
+The background listener supports push-to-talk dictation and local selected-text
 read-aloud:
 
-- `Ctrl-Shift-Space`: capture voice once
+- Hold `Ctrl-Shift-Space`: dictate into the focused application
 - `Ctrl-Shift-R`: read the selected text, then pause/resume playback
 - `Ctrl-Shift-X`: stop read-aloud playback
 
@@ -108,6 +110,11 @@ uv run thoughtthread read-aloud
 Read-aloud uses the local macOS `say` service. Selected text is copied
 temporarily, the full macOS pasteboard is restored, and the selected content is
 not stored in ThoughtThread.
+
+Dictation uses Azure OpenAI Whisper, optionally rewrites for the focused
+application, inserts text through the pasteboard, and restores the previous
+pasteboard contents. A successful insertion creates a ThoughtThread activity
+event and a linked memory projection. It does not claim that a message was sent.
 
 Change the voice hotkey with:
 

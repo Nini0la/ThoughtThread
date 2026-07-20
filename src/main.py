@@ -14,11 +14,25 @@ from src.audio_recorder import AudioRecorder
 from src.classifier import Classifier
 from src.config import Settings
 from src.capabilities.read_aloud import ReadAloudService
-from src.events import EventStore, NewInteractionEvent
+from src.capabilities.dictation.audio import AudioRecorder as DictationAudioRecorder
+from src.capabilities.dictation.hotkey import PushToTalkHotkeyListener
+from src.capabilities.dictation.injection import TextInjector
+from src.capabilities.dictation.rewrite import RewriteService
+from src.capabilities.dictation.routing import ModeRouter
+from src.capabilities.dictation.service import DictationService
+from src.capabilities.dictation.transcription import (
+    TranscriptionService as DictationTranscriptionService,
+)
+from src.events import EventProjector, EventStore, NewInteractionEvent
 from src.memory_store import MemoryStore, NewMemoryEntry
 from src.platform_adapters.clipboard import MacPasteboard
+from src.platform_adapters.active_application import MacActiveApplicationDetector
 from src.platform_adapters.hotkeys import GlobalHotkeyListener
-from src.platform_adapters.selection import PynputCopyCommand, SelectionReader
+from src.platform_adapters.selection import (
+    PynputCopyCommand,
+    PynputPasteCommand,
+    SelectionReader,
+)
 from src.platform_adapters.speech import SaySpeechPlayer
 from src.query_router import QueryRouter
 from src.response_service import ResponseService
@@ -111,7 +125,10 @@ def main() -> None:
 
     subparsers.add_parser("voice-once", help="Record once, transcribe, then route the transcript")
     subparsers.add_parser("read-aloud", help="Read the currently selected text aloud")
-    subparsers.add_parser("listen", help="Run a background hotkey listener")
+    subparsers.add_parser(
+        "listen",
+        help="Run push-to-talk dictation and read-aloud hotkeys",
+    )
 
     args = parser.parse_args()
     settings = Settings.from_env()
@@ -154,9 +171,8 @@ def _capture_voice_once(settings: Settings, assistant: ThoughtThreadAssistant) -
 
 def _listen(settings: Settings, assistant: ThoughtThreadAssistant) -> None:
     read_aloud = build_read_aloud_service(settings)
-
-    def on_activate() -> None:
-        print(_capture_voice_once(settings, assistant))
+    settings.validate_dictation()
+    dictation = build_dictation_service(settings, assistant)
 
     def on_read_aloud() -> None:
         print(read_aloud.activate().message)
@@ -164,23 +180,32 @@ def _listen(settings: Settings, assistant: ThoughtThreadAssistant) -> None:
     def on_read_aloud_stop() -> None:
         print(read_aloud.stop().message)
 
-    listener = GlobalHotkeyListener(
+    read_aloud_listener = GlobalHotkeyListener(
         {
-            settings.hotkey: on_activate,
             settings.read_aloud_hotkey: on_read_aloud,
             settings.read_aloud_stop_hotkey: on_read_aloud_stop,
         }
     )
+    dictation_listener = PushToTalkHotkeyListener(
+        settings.hotkey,
+        dictation.on_hold_start,
+        dictation.on_hold_end,
+    )
     print(
-        "Listening for voice capture "
+        "Listening for push-to-talk dictation "
         f"({settings.hotkey}), read-aloud/pause ({settings.read_aloud_hotkey}), "
         f"and read-aloud stop ({settings.read_aloud_stop_hotkey}). Press Ctrl-C to stop."
     )
-    listener.start()
+    read_aloud_listener.start()
+    dictation_listener.start()
     try:
-        listener.join()
+        dictation_listener.join()
     except KeyboardInterrupt:
-        listener.stop()
+        print("Stopping...")
+    finally:
+        dictation_listener.stop()
+        read_aloud_listener.stop()
+        read_aloud.stop()
         print("Stopped.")
 
 
@@ -196,6 +221,27 @@ def build_read_aloud_service(settings: Settings) -> ReadAloudService:
         rate=settings.speech_rate,
     )
     return ReadAloudService(selection_reader, speech_player)
+
+
+def build_dictation_service(
+    settings: Settings,
+    assistant: ThoughtThreadAssistant,
+) -> DictationService:
+    clipboard = MacPasteboard()
+    router = ModeRouter(
+        MacActiveApplicationDetector(),
+        default_mode=settings.default_rewrite_mode,
+    )
+    return DictationService(
+        settings=settings,
+        recorder=DictationAudioRecorder(settings),
+        transcriber=DictationTranscriptionService(settings),
+        rewriter=RewriteService(settings),
+        router=router,
+        injector=TextInjector(clipboard, PynputPasteCommand()),
+        event_store=assistant.events,
+        projector=EventProjector(assistant.store),
+    )
 
 
 if __name__ == "__main__":

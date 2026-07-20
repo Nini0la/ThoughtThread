@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,13 @@ class Settings:
     read_aloud_stop_hotkey: str = "<ctrl>+<shift>+x"
     speech_voice: str | None = None
     speech_rate: int | None = None
+    enable_polishing: bool = True
+    default_rewrite_mode: str = "clean_prose"
+    audio_dtype: str = "float32"
+    temp_audio_dir: Path = Path(tempfile.gettempdir())
+    retry_attempts: int = 3
+    retry_backoff_seconds: float = 1.0
+    use_azure_ad_auth: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -31,8 +39,13 @@ class Settings:
             whisper_deployment_name=os.getenv("WHISPER_DEPLOYMENT_NAME", "whisper"),
             gpt_deployment_name=os.getenv("GPT_DEPLOYMENT_NAME", "gpt-4o-mini"),
             memory_db_path=Path(os.getenv("MEMORY_DB_PATH", ".thoughtthread/memory.sqlite3")),
-            hotkey=os.getenv("HOTKEY", "<ctrl>+<shift>+space"),
-            audio_sample_rate=int(os.getenv("AUDIO_SAMPLE_RATE", "16000")),
+            hotkey=os.getenv(
+                "HOTKEY",
+                os.getenv("PUSH_TO_TALK_HOTKEY", "<ctrl>+<shift>+space"),
+            ),
+            audio_sample_rate=int(
+                os.getenv("AUDIO_SAMPLE_RATE", os.getenv("SAMPLE_RATE_HZ", "16000"))
+            ),
             audio_channels=int(os.getenv("AUDIO_CHANNELS", "1")),
             max_record_seconds=int(os.getenv("MAX_RECORD_SECONDS", "30")),
             read_aloud_hotkey=os.getenv("READ_ALOUD_HOTKEY", "<ctrl>+<shift>+r"),
@@ -42,11 +55,43 @@ class Settings:
             ),
             speech_voice=_optional_env("SPEECH_VOICE"),
             speech_rate=_optional_int("SPEECH_RATE"),
+            enable_polishing=_read_bool("ENABLE_POLISHING", True),
+            default_rewrite_mode=os.getenv(
+                "DEFAULT_REWRITE_MODE",
+                "clean_prose",
+            ).strip(),
+            audio_dtype=os.getenv("AUDIO_DTYPE", "float32").strip(),
+            temp_audio_dir=Path(
+                os.getenv("TEMP_AUDIO_DIR", tempfile.gettempdir())
+            ),
+            retry_attempts=int(os.getenv("RETRY_ATTEMPTS", "3")),
+            retry_backoff_seconds=float(
+                os.getenv("RETRY_BACKOFF_SECONDS", "1.0")
+            ),
+            use_azure_ad_auth=_read_bool("USE_AZURE_AD_AUTH", False),
         )
 
     @property
     def azure_configured(self) -> bool:
-        return bool(self.azure_openai_endpoint and self.azure_openai_api_key)
+        return bool(
+            self.azure_openai_endpoint
+            and (self.azure_openai_api_key or self.use_azure_ad_auth)
+        )
+
+    def validate_dictation(self) -> None:
+        missing = []
+        if not self.azure_openai_endpoint:
+            missing.append("AZURE_OPENAI_ENDPOINT")
+        if not self.whisper_deployment_name:
+            missing.append("WHISPER_DEPLOYMENT_NAME")
+        if self.enable_polishing and not self.gpt_deployment_name:
+            missing.append("GPT_DEPLOYMENT_NAME")
+        if not self.use_azure_ad_auth and not self.azure_openai_api_key:
+            missing.append("AZURE_OPENAI_API_KEY (or USE_AZURE_AD_AUTH=true)")
+        if missing:
+            raise ValueError(
+                "Missing required dictation configuration: " + ", ".join(missing)
+            )
 
 
 def _optional_env(name: str) -> str | None:
@@ -60,3 +105,10 @@ def _optional_env(name: str) -> str | None:
 def _optional_int(name: str) -> int | None:
     value = _optional_env(name)
     return int(value) if value is not None else None
+
+
+def _read_bool(name: str, default: bool) -> bool:
+    value = _optional_env(name)
+    if value is None:
+        return default
+    return value.lower() in {"1", "true", "yes", "on"}

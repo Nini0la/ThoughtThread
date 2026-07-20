@@ -14,15 +14,17 @@ macOS usability.
 
 ### ThoughtThread
 
-- Eight pytest tests currently pass.
-- Coverage is limited to the deterministic text MVP: capture, classification,
-  retrieval, task completion, and text routing.
-- Audio, Azure, CLI, hotkeys, and macOS behavior are not covered.
+- Fifty-eight pytest tests currently pass on the integration branch.
+- Coverage includes the original text MVP, events, database migration,
+  projections, read-aloud orchestration, dictation orchestration, audio
+  lifecycle, retries, routing, hotkeys, and failure paths.
+- Live microphone, Azure, focused-application insertion, and audible macOS
+  playback remain manual acceptance items.
 
 ### Personal Wispr
 
-- No automated tests.
-- No documented manual test plan.
+- Twenty-five characterization tests pass on `integration-prep`.
+- The tests establish the dictation behavior that must survive the migration.
 - No configured continuous integration.
 
 ## Test layers

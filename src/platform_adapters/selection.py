@@ -24,6 +24,16 @@ class PynputCopyCommand:
             self._controller.release("c")
 
 
+class PynputPasteCommand:
+    def __init__(self, controller: keyboard.Controller | None = None) -> None:
+        self._controller = controller or keyboard.Controller()
+
+    def paste_text(self) -> None:
+        with self._controller.pressed(keyboard.Key.cmd):
+            self._controller.press("v")
+            self._controller.release("v")
+
+
 class SelectionReader:
     def __init__(
         self,

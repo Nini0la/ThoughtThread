@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 import pytest
 
+from src.platform_adapters.active_application import MacActiveApplicationDetector
+from src.platform_adapters.clipboard import MacPasteboard
 from src.platform_adapters.hotkeys import GlobalHotkeyListener
 from src.platform_adapters.selection import SelectionReader
 
@@ -133,3 +136,99 @@ def test_global_hotkeys_wrap_errors_and_keep_listener_controllable():
 def test_global_hotkeys_require_at_least_one_binding():
     with pytest.raises(ValueError, match="At least one"):
         GlobalHotkeyListener({})
+
+
+class FakePasteboardItem:
+    def __init__(self, values=None):
+        self.values = dict(values or {})
+
+    @classmethod
+    def alloc(cls):
+        return cls()
+
+    def init(self):
+        return self
+
+    def types(self):
+        return list(self.values)
+
+    def dataForType_(self, pasteboard_type):
+        return self.values.get(pasteboard_type)
+
+    def setData_forType_(self, data, pasteboard_type):
+        self.values[pasteboard_type] = data
+
+
+class FakePasteboard:
+    def __init__(self, items):
+        self.items = list(items)
+
+    def pasteboardItems(self):
+        return self.items
+
+    def clearContents(self):
+        self.items = []
+
+    def writeObjects_(self, items):
+        self.items = list(items)
+
+    def stringForType_(self, pasteboard_type):
+        if not self.items:
+            return None
+        return self.items[0].values.get(pasteboard_type)
+
+    def setString_forType_(self, value, pasteboard_type):
+        self.items = [FakePasteboardItem({pasteboard_type: value})]
+        return True
+
+
+def test_mac_pasteboard_restores_rich_item_types(monkeypatch):
+    appkit = SimpleNamespace(
+        NSPasteboardItem=FakePasteboardItem,
+        NSPasteboardTypeString="public.utf8-plain-text",
+    )
+    monkeypatch.setitem(__import__("sys").modules, "AppKit", appkit)
+    original = FakePasteboardItem(
+        {
+            "public.utf8-plain-text": "original",
+            "public.png": b"image-bytes",
+        }
+    )
+    pasteboard = FakePasteboard([original])
+    clipboard = MacPasteboard(pasteboard)
+
+    with clipboard.preserve():
+        clipboard.set_text("temporary")
+        assert clipboard.get_text() == "temporary"
+
+    assert pasteboard.items[0].values == original.values
+
+
+def test_active_application_prefers_window_context(monkeypatch):
+    monkeypatch.setattr(
+        MacActiveApplicationDetector,
+        "_appkit_name",
+        staticmethod(lambda: "Safari"),
+    )
+    detector = MacActiveApplicationDetector(
+        run=lambda *args, **kwargs: SimpleNamespace(
+            stdout="Safari | ThoughtThread plan\n"
+        )
+    )
+
+    assert detector.detect() == "Safari | ThoughtThread plan"
+
+
+def test_active_application_falls_back_to_appkit(monkeypatch):
+    monkeypatch.setattr(
+        MacActiveApplicationDetector,
+        "_appkit_name",
+        staticmethod(lambda: "Notes"),
+    )
+    detector = MacActiveApplicationDetector(
+        run=lambda *args, **kwargs: (_ for _ in ()).throw(
+            RuntimeError("permission denied")
+        )
+    )
+
+    assert detector.detect() == "Notes"
