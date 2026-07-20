@@ -92,10 +92,36 @@ Run the hotkey listener:
 uv run thoughtthread listen
 ```
 
-The default hotkey is `Ctrl-Shift-Space`. Change it with:
+The background listener supports voice capture and local selected-text
+read-aloud:
+
+- `Ctrl-Shift-Space`: capture voice once
+- `Ctrl-Shift-R`: read the selected text, then pause/resume playback
+- `Ctrl-Shift-X`: stop read-aloud playback
+
+Read the current selection once without starting the listener:
+
+```bash
+uv run thoughtthread read-aloud
+```
+
+Read-aloud uses the local macOS `say` service. Selected text is copied
+temporarily, the full macOS pasteboard is restored, and the selected content is
+not stored in ThoughtThread.
+
+Change the voice hotkey with:
 
 ```bash
 HOTKEY="<cmd>+<shift>+space"
+```
+
+The read-aloud hotkeys and optional voice settings use:
+
+```bash
+READ_ALOUD_HOTKEY="<ctrl>+<shift>+r"
+READ_ALOUD_STOP_HOTKEY="<ctrl>+<shift>+x"
+SPEECH_VOICE="Samantha"
+SPEECH_RATE=190
 ```
 
 ## Supported Queries
@@ -149,4 +175,3 @@ The tests cover text capture, context retrieval, open task/reminder retrieval, k
 - spoken responses
 - proactive nudging/check-ins
 - transient context summarization
-

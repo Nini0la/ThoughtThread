@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 try:
@@ -11,8 +12,12 @@ except ImportError:  # pragma: no cover
 from src.audio_recorder import AudioRecorder
 from src.classifier import Classifier
 from src.config import Settings
-from src.hotkey_listener import HotkeyListener
+from src.capabilities.read_aloud import ReadAloudService
 from src.memory_store import MemoryStore, NewMemoryEntry
+from src.platform_adapters.clipboard import MacPasteboard
+from src.platform_adapters.hotkeys import GlobalHotkeyListener
+from src.platform_adapters.selection import PynputCopyCommand, SelectionReader
+from src.platform_adapters.speech import SaySpeechPlayer
 from src.query_router import QueryRouter
 from src.response_service import ResponseService
 from src.transcription_service import TranscriptionService
@@ -84,6 +89,7 @@ def main() -> None:
     handle_parser.add_argument("text", nargs="+")
 
     subparsers.add_parser("voice-once", help="Record once, transcribe, then route the transcript")
+    subparsers.add_parser("read-aloud", help="Read the currently selected text aloud")
     subparsers.add_parser("listen", help="Run a background hotkey listener")
 
     args = parser.parse_args()
@@ -98,6 +104,11 @@ def main() -> None:
         print(assistant.handle_text(" ".join(args.text)))
     elif args.command == "voice-once":
         print(_capture_voice_once(settings, assistant))
+    elif args.command == "read-aloud":
+        service = build_read_aloud_service(settings)
+        result = service.read_selection()
+        print(result.message)
+        service.wait()
     elif args.command == "listen":
         _listen(settings, assistant)
     else:
@@ -121,11 +132,29 @@ def _capture_voice_once(settings: Settings, assistant: ThoughtThreadAssistant) -
 
 
 def _listen(settings: Settings, assistant: ThoughtThreadAssistant) -> None:
+    read_aloud = build_read_aloud_service(settings)
+
     def on_activate() -> None:
         print(_capture_voice_once(settings, assistant))
 
-    listener = HotkeyListener(settings.hotkey, on_activate)
-    print(f"Listening for {settings.hotkey}. Press Ctrl-C to stop.")
+    def on_read_aloud() -> None:
+        print(read_aloud.activate().message)
+
+    def on_read_aloud_stop() -> None:
+        print(read_aloud.stop().message)
+
+    listener = GlobalHotkeyListener(
+        {
+            settings.hotkey: on_activate,
+            settings.read_aloud_hotkey: on_read_aloud,
+            settings.read_aloud_stop_hotkey: on_read_aloud_stop,
+        }
+    )
+    print(
+        "Listening for voice capture "
+        f"({settings.hotkey}), read-aloud/pause ({settings.read_aloud_hotkey}), "
+        f"and read-aloud stop ({settings.read_aloud_stop_hotkey}). Press Ctrl-C to stop."
+    )
     listener.start()
     try:
         listener.join()
@@ -135,20 +164,18 @@ def _listen(settings: Settings, assistant: ThoughtThreadAssistant) -> None:
 
 
 def _settings_with_db(settings: Settings, db_path: Path) -> Settings:
-    return Settings(
-        azure_openai_endpoint=settings.azure_openai_endpoint,
-        azure_openai_api_key=settings.azure_openai_api_key,
-        azure_openai_api_version=settings.azure_openai_api_version,
-        whisper_deployment_name=settings.whisper_deployment_name,
-        gpt_deployment_name=settings.gpt_deployment_name,
-        memory_db_path=db_path,
-        hotkey=settings.hotkey,
-        audio_sample_rate=settings.audio_sample_rate,
-        audio_channels=settings.audio_channels,
-        max_record_seconds=settings.max_record_seconds,
+    return replace(settings, memory_db_path=db_path)
+
+
+def build_read_aloud_service(settings: Settings) -> ReadAloudService:
+    clipboard = MacPasteboard()
+    selection_reader = SelectionReader(clipboard, PynputCopyCommand())
+    speech_player = SaySpeechPlayer(
+        voice=settings.speech_voice,
+        rate=settings.speech_rate,
     )
+    return ReadAloudService(selection_reader, speech_player)
 
 
 if __name__ == "__main__":
     main()
-

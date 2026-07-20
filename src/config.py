@@ -17,6 +17,10 @@ class Settings:
     audio_sample_rate: int
     audio_channels: int
     max_record_seconds: int
+    read_aloud_hotkey: str = "<ctrl>+<shift>+r"
+    read_aloud_stop_hotkey: str = "<ctrl>+<shift>+x"
+    speech_voice: str | None = None
+    speech_rate: int | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -31,6 +35,13 @@ class Settings:
             audio_sample_rate=int(os.getenv("AUDIO_SAMPLE_RATE", "16000")),
             audio_channels=int(os.getenv("AUDIO_CHANNELS", "1")),
             max_record_seconds=int(os.getenv("MAX_RECORD_SECONDS", "30")),
+            read_aloud_hotkey=os.getenv("READ_ALOUD_HOTKEY", "<ctrl>+<shift>+r"),
+            read_aloud_stop_hotkey=os.getenv(
+                "READ_ALOUD_STOP_HOTKEY",
+                "<ctrl>+<shift>+x",
+            ),
+            speech_voice=_optional_env("SPEECH_VOICE"),
+            speech_rate=_optional_int("SPEECH_RATE"),
         )
 
     @property
@@ -45,3 +56,7 @@ def _optional_env(name: str) -> str | None:
     value = value.strip()
     return value or None
 
+
+def _optional_int(name: str) -> int | None:
+    value = _optional_env(name)
+    return int(value) if value is not None else None
