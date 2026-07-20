@@ -22,6 +22,7 @@ class MemoryEntry:
     due_at: str | None
     tags: list[str]
     metadata_json: dict[str, Any]
+    source_event_id: int | None
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class NewMemoryEntry:
     due_at: str | None = None
     tags: list[str] | None = None
     metadata_json: dict[str, Any] | None = None
+    source_event_id: int | None = None
 
 
 class MemoryStore:
@@ -66,6 +68,16 @@ class MemoryStore:
             )
             conn.execute("CREATE INDEX IF NOT EXISTS idx_entries_created_at ON entries(created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_entries_type_status ON entries(entry_type, status)")
+            columns = {
+                str(row["name"])
+                for row in conn.execute("PRAGMA table_info(entries)").fetchall()
+            }
+            if "source_event_id" not in columns:
+                conn.execute("ALTER TABLE entries ADD COLUMN source_event_id INTEGER")
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_entries_source_event "
+                "ON entries(source_event_id) WHERE source_event_id IS NOT NULL"
+            )
 
     def add_entry(self, entry: NewMemoryEntry) -> MemoryEntry:
         if entry.status not in VALID_STATUSES:
@@ -78,9 +90,9 @@ class MemoryStore:
                 """
                 INSERT INTO entries (
                     created_at, raw_transcript, cleaned_text, entry_type,
-                    status, due_at, tags, metadata_json
+                    status, due_at, tags, metadata_json, source_event_id
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     created_at,
@@ -91,6 +103,7 @@ class MemoryStore:
                     entry.due_at,
                     json.dumps(tags),
                     json.dumps(metadata),
+                    entry.source_event_id,
                 ),
             )
             row_id = int(cursor.lastrowid)
@@ -102,6 +115,14 @@ class MemoryStore:
     def get_entry(self, entry_id: int) -> MemoryEntry | None:
         with self._connect() as conn:
             row = conn.execute("SELECT * FROM entries WHERE id = ?", (entry_id,)).fetchone()
+        return _row_to_entry(row) if row else None
+
+    def get_entry_by_source_event_id(self, event_id: int) -> MemoryEntry | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM entries WHERE source_event_id = ?",
+                (event_id,),
+            ).fetchone()
         return _row_to_entry(row) if row else None
 
     def recent_entries(
@@ -188,5 +209,9 @@ def _row_to_entry(row: sqlite3.Row) -> MemoryEntry:
         due_at=row["due_at"],
         tags=json.loads(row["tags"] or "[]"),
         metadata_json=json.loads(row["metadata_json"] or "{}"),
+        source_event_id=(
+            int(row["source_event_id"])
+            if row["source_event_id"] is not None
+            else None
+        ),
     )
-

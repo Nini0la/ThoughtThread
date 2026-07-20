@@ -17,6 +17,9 @@ def test_user_can_create_tasks_and_context_entries_from_text(tmp_path):
 
     assert "Captured [TASK]" in task_response
     assert "Captured [CONTEXT]" in context_response
+    events = assistant.events.recent()
+    assert len(events) == 2
+    assert all(event.capability == "memory" for event in events)
 
 
 def test_user_can_retrieve_recent_context(tmp_path):

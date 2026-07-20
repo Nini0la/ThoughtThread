@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 from pathlib import Path
+import uuid
 
 try:
     from dotenv import load_dotenv
@@ -13,6 +14,7 @@ from src.audio_recorder import AudioRecorder
 from src.classifier import Classifier
 from src.config import Settings
 from src.capabilities.read_aloud import ReadAloudService
+from src.events import EventStore, NewInteractionEvent
 from src.memory_store import MemoryStore, NewMemoryEntry
 from src.platform_adapters.clipboard import MacPasteboard
 from src.platform_adapters.hotkeys import GlobalHotkeyListener
@@ -24,8 +26,13 @@ from src.transcription_service import TranscriptionService
 
 
 class ThoughtThreadAssistant:
-    def __init__(self, store: MemoryStore) -> None:
+    def __init__(
+        self,
+        store: MemoryStore,
+        event_store: EventStore | None = None,
+    ) -> None:
         self.store = store
+        self.events = event_store or EventStore(store.db_path)
         self.classifier = Classifier()
         self.router = QueryRouter()
         self.responses = ResponseService(store)
@@ -38,6 +45,19 @@ class ThoughtThreadAssistant:
 
     def capture(self, text: str) -> str:
         classified = self.classifier.classify(text)
+        event = self.events.append(
+            NewInteractionEvent(
+                interaction_id=str(uuid.uuid4()),
+                source="explicit_text",
+                capability="memory",
+                event_type="memory_capture",
+                stage="captured",
+                outcome="succeeded",
+                raw_text=text,
+                processed_text=classified.cleaned_text,
+                summary=classified.cleaned_text,
+            )
+        )
         entry = self.store.add_entry(
             NewMemoryEntry(
                 raw_transcript=text,
@@ -46,6 +66,7 @@ class ThoughtThreadAssistant:
                 due_at=classified.due_at,
                 tags=classified.tags,
                 metadata_json=classified.metadata_json,
+                source_event_id=event.id,
             )
         )
         return f"Captured [{entry.entry_type}]: {entry.cleaned_text}"

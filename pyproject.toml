@@ -29,6 +29,7 @@ packages = [
     "src",
     "src.capabilities",
     "src.capabilities.read_aloud",
+    "src.events",
     "src.platform_adapters",
 ]
 

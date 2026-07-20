@@ -33,7 +33,7 @@ hold hotkey
 | 2 | Personal Wispr characterization tests | Complete: 25 passing |
 | 3 | Shared macOS platform adapters | Complete: automated |
 | 4 | Selected-text read-aloud vertical slice | In progress: manual validation pending |
-| 5 | Canonical events and memory projections | Pending |
+| 5 | Canonical events and memory projections | Complete: 29 tests passing |
 | 6 | Incremental dictation port | Pending |
 | 7 | Integration and macOS acceptance testing | Pending |
 | 8 | Documentation and GitHub cutover | Pending explicit approval |
