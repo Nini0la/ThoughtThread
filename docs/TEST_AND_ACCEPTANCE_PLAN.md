@@ -14,7 +14,7 @@ macOS usability.
 
 ### ThoughtThread
 
-- Fifty-eight pytest tests currently pass on the integration branch.
+- Sixty pytest tests currently pass on the integration branch.
 - Coverage includes the original text MVP, events, database migration,
   projections, read-aloud orchestration, dictation orchestration, audio
   lifecycle, retries, routing, hotkeys, and failure paths.

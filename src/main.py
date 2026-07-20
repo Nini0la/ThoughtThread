@@ -132,15 +132,18 @@ def main() -> None:
 
     args = parser.parse_args()
     settings = Settings.from_env()
-    assistant = build_assistant(settings)
 
     if args.command == "capture":
+        assistant = build_assistant(settings)
         print(assistant.capture(" ".join(args.text)))
     elif args.command == "ask":
+        assistant = build_assistant(settings)
         print(assistant.ask(" ".join(args.question)))
     elif args.command == "text":
+        assistant = build_assistant(settings)
         print(assistant.handle_text(" ".join(args.text)))
     elif args.command == "voice-once":
+        assistant = build_assistant(settings)
         print(_capture_voice_once(settings, assistant))
     elif args.command == "read-aloud":
         service = build_read_aloud_service(settings)
@@ -148,7 +151,7 @@ def main() -> None:
         print(result.message)
         service.wait()
     elif args.command == "listen":
-        _listen(settings, assistant)
+        _listen(settings)
     else:
         parser.print_help()
 
@@ -169,10 +172,8 @@ def _capture_voice_once(settings: Settings, assistant: ThoughtThreadAssistant) -
     return assistant.handle_text(transcript)
 
 
-def _listen(settings: Settings, assistant: ThoughtThreadAssistant) -> None:
+def _listen(settings: Settings) -> None:
     read_aloud = build_read_aloud_service(settings)
-    settings.validate_dictation()
-    dictation = build_dictation_service(settings, assistant)
 
     def on_read_aloud() -> None:
         print(read_aloud.activate().message)
@@ -186,24 +187,41 @@ def _listen(settings: Settings, assistant: ThoughtThreadAssistant) -> None:
             settings.read_aloud_stop_hotkey: on_read_aloud_stop,
         }
     )
-    dictation_listener = PushToTalkHotkeyListener(
-        settings.hotkey,
-        dictation.on_hold_start,
-        dictation.on_hold_end,
+    dictation_listener: PushToTalkHotkeyListener | None = None
+    try:
+        settings.validate_dictation()
+        assistant = build_assistant(settings)
+        dictation = build_dictation_service(settings, assistant)
+        dictation_listener = PushToTalkHotkeyListener(
+            settings.hotkey,
+            dictation.on_hold_start,
+            dictation.on_hold_end,
+        )
+    except ValueError as exc:
+        print(f"Dictation disabled: {exc}")
+
+    enabled = (
+        f"push-to-talk dictation ({settings.hotkey}), "
+        if dictation_listener is not None
+        else ""
     )
     print(
-        "Listening for push-to-talk dictation "
-        f"({settings.hotkey}), read-aloud/pause ({settings.read_aloud_hotkey}), "
+        f"Listening for {enabled}read-aloud/pause ({settings.read_aloud_hotkey}), "
         f"and read-aloud stop ({settings.read_aloud_stop_hotkey}). Press Ctrl-C to stop."
     )
     read_aloud_listener.start()
-    dictation_listener.start()
+    if dictation_listener is not None:
+        dictation_listener.start()
     try:
-        dictation_listener.join()
+        if dictation_listener is not None:
+            dictation_listener.join()
+        else:
+            read_aloud_listener.join()
     except KeyboardInterrupt:
         print("Stopping...")
     finally:
-        dictation_listener.stop()
+        if dictation_listener is not None:
+            dictation_listener.stop()
         read_aloud_listener.stop()
         read_aloud.stop()
         print("Stopped.")

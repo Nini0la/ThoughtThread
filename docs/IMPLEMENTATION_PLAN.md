@@ -35,7 +35,7 @@ hold hotkey
 | 4 | Selected-text read-aloud vertical slice | In progress: manual validation pending |
 | 5 | Canonical events and memory projections | Complete: 29 tests passing |
 | 6 | Incremental dictation port | Complete: automated |
-| 7 | Integration and macOS acceptance testing | In progress: 58 tests passing |
+| 7 | Integration and macOS acceptance testing | In progress: 60 tests passing |
 | 8 | Documentation and GitHub cutover | Pending explicit approval |
 
 ## Phase 1: Protect the repositories

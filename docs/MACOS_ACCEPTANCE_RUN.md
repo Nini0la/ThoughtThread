@@ -4,7 +4,7 @@ Status: pending interactive validation
 
 Branch: `feature/unified-voice`
 
-Automated baseline: 58 tests passing
+Automated baseline: 60 tests passing
 
 This run sheet records the desktop checks that unit and integration tests cannot
 prove. Complete it before approving a merge into the default branch.

@@ -115,6 +115,8 @@ Dictation uses Azure OpenAI Whisper, optionally rewrites for the focused
 application, inserts text through the pasteboard, and restores the previous
 pasteboard contents. A successful insertion creates a ThoughtThread activity
 event and a linked memory projection. It does not claim that a message was sent.
+If Azure dictation configuration is absent, `listen` keeps read-aloud enabled
+and reports that dictation is disabled.
 
 Change the voice hotkey with:
 
