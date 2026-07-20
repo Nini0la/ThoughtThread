@@ -19,6 +19,8 @@ Personal Wispr unification. They describe a plan, not completed implementation.
    defines sequencing, deliverables, migration boundaries, and approval gates.
 3. [Test and acceptance plan](./TEST_AND_ACCEPTANCE_PLAN.md)
    defines automated coverage, macOS validation, and release criteria.
+4. [macOS acceptance run](./MACOS_ACCEPTANCE_RUN.md)
+   records the interactive checks required before merging.
 
 ## Working decisions
 
