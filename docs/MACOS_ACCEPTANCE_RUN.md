@@ -1,6 +1,8 @@
 # macOS Acceptance Run
 
-Status: automated preflight complete; interactive validation pending
+Status: automated and CI validation complete; interactive validation is blocked
+until the OpenCode host restarts with Accessibility permission and Azure is
+configured locally
 
 Branch: `feature/unified-voice`
 
@@ -16,10 +18,62 @@ prove. Complete it before approving a merge into the default branch.
 | Date | 2026-08-25 |
 | macOS version | 15.4 (24E248), arm64 |
 | Python version | 3.12.3 |
-| ThoughtThread commit | |
-| Terminal application | |
+| ThoughtThread commit | `7cf54cb` |
+| Terminal application | OpenCode host / Python 3.12 (restart pending) |
 | Input device | MacBook Pro Microphone |
 | Output device | MacBook Pro Speakers |
+
+## Restart handoff
+
+Last updated on 2026-08-25:
+
+- Draft PR: <https://github.com/Nini0la/ThoughtThread/pull/1>
+- Release code under acceptance is `7cf54cb`; the branch was clean and pushed
+  before this handoff note was added.
+- GitHub test jobs pass on Python 3.11 and 3.12. Local tests, Ruff, locked
+  dependency validation, package builds, package installation, and CLI smoke
+  checks also pass.
+- A value-free configuration probe found that `AZURE_OPENAI_ENDPOINT` and Azure
+  authentication were not configured. No `.env` file existed.
+- Starting the listener reached macOS but reported: `This process is not
+  trusted! Input event monitoring will not be possible until it is added to
+  accessibility clients.`
+- The attempted listener was stopped, and no `thoughtthread listen` process was
+  left running.
+- No human-observed row below has been marked as passing.
+
+After restarting the OpenCode host:
+
+1. Confirm Accessibility remains enabled for the host application and Python in
+   **System Settings > Privacy & Security > Accessibility**.
+2. Create the ignored local configuration with `cp .env.example .env`, then
+   replace placeholders locally. Never put credentials in this document, a
+   commit, a PR, or command output.
+3. Configure API-key authentication with the following variable names:
+
+   ```dotenv
+   AZURE_OPENAI_ENDPOINT=https://your-resource.openai.azure.com/
+   AZURE_OPENAI_API_KEY=your-local-secret
+   AZURE_OPENAI_API_VERSION=2024-06-01
+   WHISPER_DEPLOYMENT_NAME=your-whisper-deployment
+   GPT_DEPLOYMENT_NAME=your-chat-deployment
+   ```
+
+   Alternatively, omit `AZURE_OPENAI_API_KEY`, set `USE_AZURE_AD_AUTH=true`,
+   and ensure `DefaultAzureCredential` can obtain a local identity token, such
+   as through an authenticated Azure CLI session.
+4. Verify configuration without printing values:
+
+   ```bash
+   uv run python -c 'from dotenv import load_dotenv; from src.config import Settings; load_dotenv(); s=Settings.from_env(); print("endpoint:", "set" if s.azure_openai_endpoint else "missing"); print("auth:", "set" if (s.azure_openai_api_key or s.use_azure_ad_auth) else "missing")'
+   ```
+
+5. Run `MEMORY_DB_PATH=/tmp/thoughtthread-acceptance.sqlite3 uv run
+   thoughtthread listen` and complete every pending row below. Record only
+   directly observed results.
+6. Fill in the terminal application and sign-off fields, commit the completed
+   run sheet, push it to PR #1, and mark the PR ready only when the release
+   requirements at the end of this document are satisfied.
 
 ## Preflight
 
