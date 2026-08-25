@@ -1,10 +1,10 @@
 # macOS Acceptance Run
 
-Status: pending interactive validation
+Status: automated preflight complete; interactive validation pending
 
 Branch: `feature/unified-voice`
 
-Automated baseline: 60 tests passing
+Automated baseline: 111 tests passing
 
 This run sheet records the desktop checks that unit and integration tests cannot
 prove. Complete it before approving a merge into the default branch.
@@ -13,13 +13,13 @@ prove. Complete it before approving a merge into the default branch.
 
 | Field | Value |
 |---|---|
-| Date | |
-| macOS version | |
-| Python version | |
+| Date | 2026-08-25 |
+| macOS version | 15.4 (24E248), arm64 |
+| Python version | 3.12.3 |
 | ThoughtThread commit | |
 | Terminal application | |
-| Input device | |
-| Output device | |
+| Input device | MacBook Pro Microphone |
+| Output device | MacBook Pro Speakers |
 
 ## Preflight
 
@@ -40,6 +40,12 @@ Start the background process:
 ```bash
 uv run thoughtthread listen
 ```
+
+Safe preflight completed on 2026-08-25: locked dependencies resolved, installed
+dependencies were compatible, all 111 tests passed, Ruff passed, the CLI and
+SQLite restart-persistence probes passed, and required macOS platform APIs were
+available. Azure credentials were not configured, so live dictation and all
+human-observed desktop checks remain pending.
 
 ## Read-aloud
 

@@ -3,7 +3,12 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass
+from threading import RLock, local
 from typing import Any, Protocol
+
+
+_PASTEBOARD_TRANSACTION_LOCK = RLock()
+_PASTEBOARD_TRANSACTION_STATE = local()
 
 
 @dataclass(frozen=True)
@@ -59,10 +64,11 @@ class MacPasteboard:
         for values in snapshot.items:
             item = NSPasteboardItem.alloc().init()
             for pasteboard_type, data in values.items():
-                item.setData_forType_(data, pasteboard_type)
+                if item.setData_forType_(data, pasteboard_type) is False:
+                    raise RuntimeError("Could not restore a macOS pasteboard item")
             restored_items.append(item)
-        if restored_items:
-            self._pasteboard.writeObjects_(restored_items)
+        if restored_items and self._pasteboard.writeObjects_(restored_items) is False:
+            raise RuntimeError("Could not restore the macOS pasteboard")
 
     def get_text(self) -> str | None:
         try:
@@ -70,6 +76,7 @@ class MacPasteboard:
         except ImportError as exc:  # pragma: no cover - depends on macOS runtime
             raise RuntimeError("macOS pasteboard support is unavailable") from exc
         value = self._pasteboard.stringForType_(NSPasteboardTypeString)
+        self._mark_transaction_change()
         return str(value) if value is not None else None
 
     def set_text(self, value: str) -> None:
@@ -80,11 +87,37 @@ class MacPasteboard:
         self._pasteboard.clearContents()
         if not self._pasteboard.setString_forType_(value, NSPasteboardTypeString):
             raise RuntimeError("Could not write text to the macOS pasteboard")
+        self._mark_transaction_change()
 
     @contextmanager
     def preserve(self) -> Iterator[None]:
-        snapshot = self.snapshot()
-        try:
-            yield
-        finally:
-            self.restore(snapshot)
+        with _PASTEBOARD_TRANSACTION_LOCK:
+            snapshot = self.snapshot()
+            stack = getattr(_PASTEBOARD_TRANSACTION_STATE, "change_counts", None)
+            if stack is None:
+                stack = []
+                _PASTEBOARD_TRANSACTION_STATE.change_counts = stack
+            stack.append(self._change_count())
+            try:
+                yield
+            finally:
+                expected_change = stack[-1]
+                current_change = self._change_count()
+                if (
+                    expected_change is None
+                    or current_change is None
+                    or current_change == expected_change
+                ):
+                    self.restore(snapshot)
+                stack.pop()
+                if stack:
+                    stack[-1] = self._change_count()
+
+    def _change_count(self) -> int | None:
+        change_count = getattr(self._pasteboard, "changeCount", None)
+        return int(change_count()) if change_count is not None else None
+
+    def _mark_transaction_change(self) -> None:
+        stack = getattr(_PASTEBOARD_TRANSACTION_STATE, "change_counts", None)
+        if stack:
+            stack[-1] = self._change_count()

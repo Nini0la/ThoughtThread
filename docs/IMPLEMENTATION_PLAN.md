@@ -1,8 +1,8 @@
 # Implementation Plan
 
-Status: approved; implementation in progress
+Status: release candidate; interactive acceptance pending
 
-Last updated: 2026-07-20
+Last updated: 2026-08-25
 
 ## Desired first-release outcome
 
@@ -32,11 +32,11 @@ hold hotkey
 | 1 | Repository protection and clean baseline | Complete |
 | 2 | Personal Wispr characterization tests | Complete: 25 passing |
 | 3 | Shared macOS platform adapters | Complete: automated |
-| 4 | Selected-text read-aloud vertical slice | In progress: manual validation pending |
-| 5 | Canonical events and memory projections | Complete: 29 tests passing |
+| 4 | Selected-text read-aloud vertical slice | Complete: automated; manual validation pending |
+| 5 | Canonical events and memory projections | Complete: automated |
 | 6 | Incremental dictation port | Complete: automated |
-| 7 | Integration and macOS acceptance testing | In progress: 60 tests passing |
-| 8 | Documentation and GitHub cutover | Pending explicit approval |
+| 7 | Integration and macOS acceptance testing | In progress: 111 tests passing; manual validation pending |
+| 8 | Documentation and GitHub cutover | Documentation complete; pull request pending |
 
 ## Phase 1: Protect the repositories
 
@@ -197,7 +197,8 @@ This phase requires separate explicit approval because it changes GitHub state.
 - Default branches remain unchanged until release approval.
 - Personal Wispr remains runnable throughout integration.
 - Event schema migrations are additive during the first release.
-- Capability flags can disable read-aloud, dictation, or enrichment independently.
+- Read-aloud remains available when Azure configuration disables dictation, and
+  each capability can be invoked independently from the CLI.
 
 ## Explicitly deferred work
 

@@ -86,6 +86,47 @@ def test_dictation_injection_restores_clipboard():
     assert paste.calls == 1
 
 
+def test_dictation_injection_settles_after_paste_before_restoring():
+    events = []
+
+    class OrderedClipboard(FakeClipboard):
+        def set_text(self, value):
+            events.append(("set", value))
+            super().set_text(value)
+
+        @contextmanager
+        def preserve(self):
+            original = self.value
+            try:
+                yield
+            finally:
+                events.append(("restore", original))
+                self.value = original
+
+    class OrderedPasteCommand(FakePasteCommand):
+        def paste_text(self):
+            events.append(("paste", None))
+            super().paste_text()
+
+    clipboard = OrderedClipboard()
+    injector = TextInjector(
+        clipboard,
+        OrderedPasteCommand(),
+        settle_seconds=0.01,
+        post_paste_settle_seconds=0.02,
+        sleep=lambda seconds: events.append(("sleep", seconds)),
+    )
+
+    assert injector.inject_text("hello") is True
+    assert events == [
+        ("set", "hello"),
+        ("sleep", 0.01),
+        ("paste", None),
+        ("sleep", 0.02),
+        ("restore", "original"),
+    ]
+
+
 def test_dictation_injection_restores_clipboard_after_failure():
     clipboard = FakeClipboard()
     injector = TextInjector(

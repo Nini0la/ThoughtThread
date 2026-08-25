@@ -30,5 +30,4 @@ class HotkeyListener:
         try:
             self.on_activate()
         except Exception as exc:
-            print(f"Hotkey action failed: {exc}")
-
+            print(f"Hotkey action failed ({type(exc).__name__}).")

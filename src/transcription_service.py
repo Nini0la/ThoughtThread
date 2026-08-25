@@ -25,7 +25,7 @@ class TranscriptionService:
                     file=audio_file,
                 )
         except Exception as exc:
-            raise RuntimeError(f"Transcription failed: {exc}") from exc
+            raise RuntimeError(f"Transcription failed ({type(exc).__name__}).") from None
         return (getattr(result, "text", "") or "").strip()
 
     def _get_client(self) -> AzureOpenAI:
@@ -34,11 +34,14 @@ class TranscriptionService:
         if not self.settings.azure_openai_endpoint:
             raise RuntimeError("AZURE_OPENAI_ENDPOINT is required for transcription")
 
-        if self.settings.azure_openai_api_key:
+        if not self.settings.use_azure_ad_auth:
+            if not self.settings.azure_openai_api_key:
+                raise RuntimeError("AZURE_OPENAI_API_KEY is required unless USE_AZURE_AD_AUTH=true")
             self._client = AzureOpenAI(
                 azure_endpoint=self.settings.azure_openai_endpoint,
                 api_key=self.settings.azure_openai_api_key,
                 api_version=self.settings.azure_openai_api_version,
+                timeout=self.settings.azure_request_timeout_seconds,
             )
             return self._client
 
@@ -50,6 +53,6 @@ class TranscriptionService:
             azure_endpoint=self.settings.azure_openai_endpoint,
             azure_ad_token_provider=token_provider,
             api_version=self.settings.azure_openai_api_version,
+            timeout=self.settings.azure_request_timeout_seconds,
         )
         return self._client
-

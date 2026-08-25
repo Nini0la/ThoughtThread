@@ -1,8 +1,8 @@
 # Test and Acceptance Plan
 
-Status: approved; implementation in progress
+Status: automated gates passing; interactive acceptance pending
 
-Last updated: 2026-07-20
+Last updated: 2026-08-25
 
 ## Objective
 
@@ -14,7 +14,7 @@ macOS usability.
 
 ### ThoughtThread
 
-- Sixty pytest tests currently pass on the integration branch.
+- One hundred and eleven pytest tests currently pass on the integration branch.
 - Coverage includes the original text MVP, events, database migration,
   projections, read-aloud orchestration, dictation orchestration, audio
   lifecycle, retries, routing, hotkeys, and failure paths.

@@ -29,6 +29,11 @@ class Settings:
     retry_attempts: int = 3
     retry_backoff_seconds: float = 1.0
     use_azure_ad_auth: bool = False
+    azure_request_timeout_seconds: float = 30.0
+    dictation_exact_retention_days: int = 7
+    dictation_summary_retention_days: int = 30
+    dictation_excluded_applications: tuple[str, ...] = ()
+    retention_cleanup_interval_seconds: float = 60.0
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -61,37 +66,65 @@ class Settings:
                 "clean_prose",
             ).strip(),
             audio_dtype=os.getenv("AUDIO_DTYPE", "float32").strip(),
-            temp_audio_dir=Path(
-                os.getenv("TEMP_AUDIO_DIR", tempfile.gettempdir())
-            ),
+            temp_audio_dir=Path(os.getenv("TEMP_AUDIO_DIR", tempfile.gettempdir())),
             retry_attempts=int(os.getenv("RETRY_ATTEMPTS", "3")),
-            retry_backoff_seconds=float(
-                os.getenv("RETRY_BACKOFF_SECONDS", "1.0")
-            ),
+            retry_backoff_seconds=float(os.getenv("RETRY_BACKOFF_SECONDS", "1.0")),
             use_azure_ad_auth=_read_bool("USE_AZURE_AD_AUTH", False),
+            azure_request_timeout_seconds=float(os.getenv("AZURE_REQUEST_TIMEOUT_SECONDS", "30")),
+            dictation_exact_retention_days=int(os.getenv("DICTATION_EXACT_RETENTION_DAYS", "7")),
+            dictation_summary_retention_days=int(
+                os.getenv("DICTATION_SUMMARY_RETENTION_DAYS", "30")
+            ),
+            dictation_excluded_applications=_read_csv("DICTATION_EXCLUDED_APPLICATIONS"),
+            retention_cleanup_interval_seconds=float(
+                os.getenv("RETENTION_CLEANUP_INTERVAL_SECONDS", "60")
+            ),
         )
 
     @property
     def azure_configured(self) -> bool:
         return bool(
-            self.azure_openai_endpoint
-            and (self.azure_openai_api_key or self.use_azure_ad_auth)
+            self.azure_openai_endpoint and (self.azure_openai_api_key or self.use_azure_ad_auth)
         )
 
     def validate_dictation(self) -> None:
+        self.validate_transcription()
+        missing = []
+        if self.enable_polishing and not self.gpt_deployment_name:
+            missing.append("GPT_DEPLOYMENT_NAME")
+        if missing:
+            raise ValueError("Missing required dictation configuration: " + ", ".join(missing))
+
+    def validate_transcription(self) -> None:
         missing = []
         if not self.azure_openai_endpoint:
             missing.append("AZURE_OPENAI_ENDPOINT")
         if not self.whisper_deployment_name:
             missing.append("WHISPER_DEPLOYMENT_NAME")
-        if self.enable_polishing and not self.gpt_deployment_name:
-            missing.append("GPT_DEPLOYMENT_NAME")
         if not self.use_azure_ad_auth and not self.azure_openai_api_key:
             missing.append("AZURE_OPENAI_API_KEY (or USE_AZURE_AD_AUTH=true)")
         if missing:
-            raise ValueError(
-                "Missing required dictation configuration: " + ", ".join(missing)
-            )
+            raise ValueError("Missing required transcription configuration: " + ", ".join(missing))
+        if self.audio_sample_rate <= 0 or self.audio_channels <= 0:
+            raise ValueError("Audio sample rate and channels must be positive")
+        if self.max_record_seconds <= 0:
+            raise ValueError("MAX_RECORD_SECONDS must be positive")
+        if self.retry_attempts <= 0 or self.retry_backoff_seconds < 0:
+            raise ValueError("Retry attempts must be positive and backoff cannot be negative")
+        if self.azure_request_timeout_seconds <= 0:
+            raise ValueError("AZURE_REQUEST_TIMEOUT_SECONDS must be positive")
+        if self.dictation_exact_retention_days < 0:
+            raise ValueError("DICTATION_EXACT_RETENTION_DAYS cannot be negative")
+        if self.dictation_summary_retention_days < 0:
+            raise ValueError("DICTATION_SUMMARY_RETENTION_DAYS cannot be negative")
+        if self.retention_cleanup_interval_seconds <= 0:
+            raise ValueError("RETENTION_CLEANUP_INTERVAL_SECONDS must be positive")
+
+    def excludes_dictation_content(self, application: str | None) -> bool:
+        if not application:
+            return True
+        normalized = application.casefold()
+        return any(value.casefold() in normalized for value in self.dictation_excluded_applications)
 
 
 def _optional_env(name: str) -> str | None:
@@ -112,3 +145,10 @@ def _read_bool(name: str, default: bool) -> bool:
     if value is None:
         return default
     return value.lower() in {"1", "true", "yes", "on"}
+
+
+def _read_csv(name: str) -> tuple[str, ...]:
+    value = _optional_env(name)
+    if value is None:
+        return ()
+    return tuple(part.strip() for part in value.split(",") if part.strip())

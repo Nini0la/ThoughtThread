@@ -27,9 +27,11 @@ class AudioRecorder:
             )
             sd.wait()
         except Exception as exc:
-            raise RuntimeError(f"Could not record audio: {exc}") from exc
+            raise RuntimeError(f"Could not record audio ({type(exc).__name__}).") from None
 
-        temp_file = tempfile.NamedTemporaryFile(prefix="thoughtthread-", suffix=".wav", delete=False)
+        temp_file = tempfile.NamedTemporaryFile(
+            prefix="thoughtthread-", suffix=".wav", delete=False
+        )
         path = Path(temp_file.name)
         temp_file.close()
         try:

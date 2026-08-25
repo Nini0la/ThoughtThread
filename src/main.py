@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from dataclasses import replace
 from pathlib import Path
 import uuid
@@ -35,6 +36,7 @@ from src.platform_adapters.selection import (
 )
 from src.platform_adapters.speech import SaySpeechPlayer
 from src.query_router import QueryRouter
+from src.retention import RetentionService
 from src.response_service import ResponseService
 from src.transcription_service import TranscriptionService
 
@@ -91,7 +93,16 @@ class ThoughtThreadAssistant:
 
 def build_assistant(settings: Settings | None = None) -> ThoughtThreadAssistant:
     settings = settings or Settings.from_env()
-    return ThoughtThreadAssistant(MemoryStore(settings.memory_db_path))
+    store = MemoryStore(
+        settings.memory_db_path,
+        dictation_summary_retention_days=settings.dictation_summary_retention_days,
+    )
+    events = EventStore(
+        settings.memory_db_path,
+        exact_retention_days=settings.dictation_exact_retention_days,
+        excluded_applications=settings.dictation_excluded_applications,
+    )
+    return ThoughtThreadAssistant(store, events)
 
 
 def capture(text: str, db_path: str | Path | None = None) -> str:
@@ -111,7 +122,7 @@ def ask(question: str, db_path: str | Path | None = None) -> str:
 def main() -> None:
     if load_dotenv:
         load_dotenv()
-    parser = argparse.ArgumentParser(description="Transient memory voice assistant")
+    parser = argparse.ArgumentParser(description="ThoughtThread assistant")
     subparsers = parser.add_subparsers(dest="command")
 
     capture_parser = subparsers.add_parser("capture", help="Capture text into memory")
@@ -147,9 +158,12 @@ def main() -> None:
         print(_capture_voice_once(settings, assistant))
     elif args.command == "read-aloud":
         service = build_read_aloud_service(settings)
-        result = service.read_selection()
-        print(result.message)
-        service.wait()
+        try:
+            result = service.read_selection()
+            print(result.message)
+            service.wait()
+        finally:
+            service.stop()
     elif args.command == "listen":
         _listen(settings)
     else:
@@ -157,13 +171,17 @@ def main() -> None:
 
 
 def _capture_voice_once(settings: Settings, assistant: ThoughtThreadAssistant) -> str:
+    try:
+        settings.validate_transcription()
+    except ValueError as exc:
+        return f"Voice capture disabled: {exc}"
     recorder = AudioRecorder(settings)
     transcriber = TranscriptionService(settings)
     try:
         audio_path = recorder.record_to_wav()
         transcript = transcriber.transcribe(audio_path)
     except Exception as exc:
-        return f"Voice capture failed: {exc}"
+        return f"Voice capture failed ({type(exc).__name__})."
     finally:
         if "audio_path" in locals():
             audio_path.unlink(missing_ok=True)
@@ -174,6 +192,18 @@ def _capture_voice_once(settings: Settings, assistant: ThoughtThreadAssistant) -
 
 def _listen(settings: Settings) -> None:
     read_aloud = build_read_aloud_service(settings)
+    assistant: ThoughtThreadAssistant | None = None
+    retention: RetentionService | None = None
+    try:
+        assistant = build_assistant(settings)
+        retention = RetentionService(
+            assistant.events,
+            assistant.store,
+            interval_seconds=settings.retention_cleanup_interval_seconds,
+        )
+        retention.start()
+    except Exception as exc:  # noqa: BLE001 - read-aloud can run without storage
+        print(f"Retention cleanup disabled ({type(exc).__name__}).")
 
     def on_read_aloud() -> None:
         print(read_aloud.activate().message)
@@ -188,9 +218,11 @@ def _listen(settings: Settings) -> None:
         }
     )
     dictation_listener: PushToTalkHotkeyListener | None = None
+    dictation: DictationService | None = None
     try:
         settings.validate_dictation()
-        assistant = build_assistant(settings)
+        if assistant is None:
+            raise ValueError("local memory storage is unavailable")
         dictation = build_dictation_service(settings, assistant)
         dictation_listener = PushToTalkHotkeyListener(
             settings.hotkey,
@@ -201,28 +233,32 @@ def _listen(settings: Settings) -> None:
         print(f"Dictation disabled: {exc}")
 
     enabled = (
-        f"push-to-talk dictation ({settings.hotkey}), "
-        if dictation_listener is not None
-        else ""
+        f"push-to-talk dictation ({settings.hotkey}), " if dictation_listener is not None else ""
     )
     print(
         f"Listening for {enabled}read-aloud/pause ({settings.read_aloud_hotkey}), "
         f"and read-aloud stop ({settings.read_aloud_stop_hotkey}). Press Ctrl-C to stop."
     )
-    read_aloud_listener.start()
-    if dictation_listener is not None:
-        dictation_listener.start()
     try:
+        read_aloud_listener.start()
+        if dictation_listener is not None:
+            dictation_listener.start()
         if dictation_listener is not None:
             dictation_listener.join()
         else:
             read_aloud_listener.join()
     except KeyboardInterrupt:
         print("Stopping...")
+    except Exception as exc:  # noqa: BLE001 - listener boundary must clean up
+        print(f"Listener stopped after an error ({type(exc).__name__}).")
     finally:
+        if dictation is not None:
+            dictation.shutdown()
         if dictation_listener is not None:
             dictation_listener.stop()
         read_aloud_listener.stop()
+        if retention is not None:
+            retention.stop()
         read_aloud.stop()
         print("Stopped.")
 
@@ -250,6 +286,17 @@ def build_dictation_service(
         MacActiveApplicationDetector(),
         default_mode=settings.default_rewrite_mode,
     )
+    projector = EventProjector(
+        assistant.store,
+        summary_retention_days=settings.dictation_summary_retention_days,
+    )
+    try:
+        projector.reprocess_pending(assistant.events)
+    except Exception as exc:  # noqa: BLE001 - enrichment cannot disable dictation
+        logging.getLogger(__name__).error(
+            "Could not reprocess pending dictation memories (%s).",
+            type(exc).__name__,
+        )
     return DictationService(
         settings=settings,
         recorder=DictationAudioRecorder(settings),
@@ -258,7 +305,7 @@ def build_dictation_service(
         router=router,
         injector=TextInjector(clipboard, PynputPasteCommand()),
         event_store=assistant.events,
-        projector=EventProjector(assistant.store),
+        projector=projector,
     )
 
 

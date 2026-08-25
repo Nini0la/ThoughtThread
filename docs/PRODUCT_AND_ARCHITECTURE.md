@@ -1,8 +1,8 @@
 # Product and Architecture Scope
 
-Status: approved for implementation
+Status: implemented; interactive acceptance pending
 
-Last updated: 2026-07-20
+Last updated: 2026-08-25
 
 ## Purpose
 
@@ -149,9 +149,16 @@ action may create an event and memory projection, but normal playback does not.
 - Exact dictation content and derived summaries have separate retention rules.
 - Sensitive applications can be excluded or restricted to metadata-only events.
 - No API keys, authorization tokens, or raw sensitive exceptions enter events.
-
-The exact default retention duration for dictation text remains an approval
-decision. Seven days is a proposal, not an accepted default.
+- Exact dictation text expires after 7 days by default.
+- Derived activity summaries expire after 30 days by default.
+- Applications listed in `DICTATION_EXCLUDED_APPLICATIONS` retain action
+  metadata but no transcript, rewritten text, or content summary.
+- Stable application names may be persisted; window and document titles are not.
+- Derived activity summaries contain application/action context, not verbatim
+  dictated text.
+- Operational action metadata is retained until the local database is deleted.
+- A running listener purges expired content at least once per minute with SQLite
+  secure deletion enabled, including when Azure dictation is disabled.
 
 ## Architecture principles
 
@@ -165,10 +172,7 @@ decision. Seven days is a proposal, not an accepted default.
 
 ## Deferred decisions
 
-- Exact read-aloud hotkeys and playback controls.
-- Whether exact dictation text is retained and for how long.
 - Whether summarization is local, Azure-backed, or selectable.
-- How excluded or sensitive applications are identified.
 - Whether a future menu-bar UI replaces or supplements hotkeys.
 - Whether continuous listening is ever desirable.
 

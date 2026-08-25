@@ -13,6 +13,9 @@ class MacActiveApplicationDetector:
 
     def detect(self) -> str | None:
         app_name = self._appkit_name()
+        if app_name:
+            return app_name
+
         try:
             result = self._run(
                 [
@@ -21,12 +24,7 @@ class MacActiveApplicationDetector:
                     (
                         'tell application "System Events"\n'
                         "set p to first process whose frontmost is true\n"
-                        "set appName to name of p\n"
-                        'set windowName to ""\n'
-                        "try\n"
-                        "set windowName to name of front window of p\n"
-                        "end try\n"
-                        'return appName & " | " & windowName\n'
+                        "return name of p\n"
                         "end tell"
                     ),
                 ],
@@ -34,10 +32,39 @@ class MacActiveApplicationDetector:
                 text=True,
                 check=True,
             )
-            context = result.stdout.strip()
-            return context or app_name
-        except Exception:  # noqa: BLE001 - AppKit result remains a valid fallback
-            return app_name
+            return result.stdout.strip() or None
+        except Exception:  # noqa: BLE001 - unavailable app context is safe
+            return None
+
+    @staticmethod
+    def focus_identity() -> str | None:
+        try:
+            from AppKit import NSWorkspace
+            from Quartz import (
+                CGWindowListCopyWindowInfo,
+                kCGNullWindowID,
+                kCGWindowLayer,
+                kCGWindowListExcludeDesktopElements,
+                kCGWindowListOptionOnScreenOnly,
+                kCGWindowNumber,
+                kCGWindowOwnerPID,
+            )
+
+            app = NSWorkspace.sharedWorkspace().frontmostApplication()
+            if app is None:
+                return None
+            process_id = int(app.processIdentifier())
+            options = kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
+            windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) or []
+            for window in windows:
+                if (
+                    int(window.get(kCGWindowOwnerPID, -1)) == process_id
+                    and int(window.get(kCGWindowLayer, -1)) == 0
+                ):
+                    return f"{process_id}:{window.get(kCGWindowNumber)}"
+            return str(process_id)
+        except Exception:  # noqa: BLE001 - application name remains a safe fallback
+            return None
 
     @staticmethod
     def _appkit_name() -> str | None:
@@ -47,5 +74,5 @@ class MacActiveApplicationDetector:
             app = NSWorkspace.sharedWorkspace().frontmostApplication()
             name = app.localizedName() if app is not None else None
             return str(name) if name else None
-        except Exception:  # noqa: BLE001 - AppleScript remains available
+        except Exception:  # noqa: BLE001 - AppleScript remains a safe fallback
             return None

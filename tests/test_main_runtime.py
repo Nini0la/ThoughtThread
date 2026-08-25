@@ -42,6 +42,21 @@ class InterruptingHotkeyListener:
         self.stopped = True
 
 
+class FakeRetention:
+    def __init__(self, event_store, memory_store, *, interval_seconds):
+        self.event_store = event_store
+        self.memory_store = memory_store
+        self.interval_seconds = interval_seconds
+        self.started = False
+        self.stopped = False
+
+    def start(self):
+        self.started = True
+
+    def stop(self):
+        self.stopped = True
+
+
 def test_read_aloud_cli_does_not_build_memory_assistant(settings, monkeypatch):
     read_aloud = FakeReadAloud()
     monkeypatch.setattr(sys, "argv", ["thoughtthread", "read-aloud"])
@@ -75,6 +90,7 @@ def test_listener_keeps_read_aloud_when_dictation_is_unconfigured(
     )
     read_aloud = FakeReadAloud()
     listeners = []
+    retentions = []
 
     def listener_factory(bindings):
         listener = InterruptingHotkeyListener(bindings)
@@ -90,13 +106,18 @@ def test_listener_keeps_read_aloud_when_dictation_is_unconfigured(
     monkeypatch.setattr(
         main_module,
         "build_assistant",
-        lambda current_settings: (_ for _ in ()).throw(
-            AssertionError("disabled dictation must not open memory storage")
-        ),
+        lambda current_settings: SimpleNamespace(events=object(), store=object()),
+    )
+    monkeypatch.setattr(
+        main_module,
+        "RetentionService",
+        lambda *args, **kwargs: retentions.append(FakeRetention(*args, **kwargs)) or retentions[-1],
     )
 
     main_module._listen(settings)
 
     assert len(listeners) == 1
     assert listeners[0].started and listeners[0].stopped
+    assert len(retentions) == 1
+    assert retentions[0].started and retentions[0].stopped
     assert read_aloud.stopped is True

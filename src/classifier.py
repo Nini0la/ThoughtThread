@@ -21,6 +21,8 @@ class Classifier:
 
     def classify(self, text: str) -> ClassifiedEntry:
         cleaned = clean_text(text)
+        if not cleaned:
+            raise ValueError("Capture text cannot be empty.")
         lowered = cleaned.lower()
         entry_type = _entry_type(lowered)
         due_at = _extract_due_hint(lowered)
@@ -43,8 +45,12 @@ def _entry_type(lowered: str) -> str:
         return "QUESTION"
     if re.search(r"\b(currently|right now|working on|debugging|in the middle of)\b", lowered):
         return "CONTEXT"
-    if re.search(r"\b(remind me|remember to|don't forget|need to check|check my|before|by )\b", lowered):
-        if re.search(r"\b(send|reply|call|finish|submit|pay|book|schedule|review|write)\b", lowered):
+    if re.search(
+        r"\b(remind me|remember to|don't forget|need to check|check my|before|by )\b", lowered
+    ):
+        if re.search(
+            r"\b(send|reply|call|finish|submit|pay|book|schedule|review|write)\b", lowered
+        ):
             return "TASK"
         return "REMINDER"
     if re.search(r"\b(i need to|need to|todo|to do|should|must|have to|gotta)\b", lowered):
@@ -75,4 +81,3 @@ def _extract_tags(lowered: str) -> list[str]:
         if keyword in lowered:
             tags.append(keyword)
     return tags
-

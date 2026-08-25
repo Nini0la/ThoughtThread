@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
+import pytest
+
 from src.config import Settings
 
 
@@ -40,3 +44,36 @@ def test_personal_wispr_hotkey_and_sample_rate_aliases(monkeypatch):
 
     assert settings.hotkey == "<cmd>+space"
     assert settings.audio_sample_rate == 22050
+
+
+def test_dictation_privacy_defaults_and_excluded_applications(monkeypatch):
+    monkeypatch.setenv("DICTATION_EXACT_RETENTION_DAYS", "7")
+    monkeypatch.setenv("DICTATION_SUMMARY_RETENTION_DAYS", "30")
+    monkeypatch.setenv("DICTATION_EXCLUDED_APPLICATIONS", "1Password, Private Notes")
+
+    settings = Settings.from_env()
+
+    assert settings.dictation_exact_retention_days == 7
+    assert settings.dictation_summary_retention_days == 30
+    assert settings.dictation_excluded_applications == ("1Password", "Private Notes")
+    assert settings.excludes_dictation_content("1Password") is True
+    assert settings.excludes_dictation_content("Notes") is False
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("max_record_seconds", 0, "MAX_RECORD_SECONDS"),
+        ("azure_request_timeout_seconds", 0, "AZURE_REQUEST_TIMEOUT_SECONDS"),
+        ("dictation_exact_retention_days", -1, "DICTATION_EXACT_RETENTION_DAYS"),
+        ("dictation_summary_retention_days", -1, "DICTATION_SUMMARY_RETENTION_DAYS"),
+    ],
+)
+def test_dictation_validation_rejects_unsafe_numeric_settings(
+    settings,
+    field,
+    value,
+    message,
+):
+    with pytest.raises(ValueError, match=message):
+        replace(settings, **{field: value}).validate_dictation()

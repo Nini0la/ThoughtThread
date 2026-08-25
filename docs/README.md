@@ -1,13 +1,14 @@
-# ThoughtThread Planning Index
+# ThoughtThread Delivery Index
 
-These documents are the durable reference for the proposed ThoughtThread and
-Personal Wispr unification. They describe a plan, not completed implementation.
+These documents are the durable product, architecture, delivery, and acceptance
+reference for the ThoughtThread and Personal Wispr unification.
 
 ## Current status
 
-- Planning: approved for implementation
-- Implementation: in progress on isolated branches
-- Repository migration: not started
+- Planning: approved
+- Implementation: release candidate on `feature/unified-voice`
+- Automated validation: complete; interactive macOS acceptance pending
+- Repository migration: pending pull request and approval
 - Personal Wispr archival: not approved
 
 ## Documents
@@ -24,8 +25,8 @@ Personal Wispr unification. They describe a plan, not completed implementation.
 
 ## Working decisions
 
-- ThoughtThread is the proposed canonical product and repository.
-- Personal Wispr is proposed to become ThoughtThread's dictation capability.
+- ThoughtThread is the canonical product and repository.
+- Personal Wispr has become ThoughtThread's dictation capability.
 - Read-aloud is a separate capability sharing platform infrastructure.
 - ThoughtThread will be always running but microphone-inactive by default.
 - Continuous listening and continuous audio recording are not in scope.

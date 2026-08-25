@@ -12,6 +12,7 @@ class ApplicationDetector(Protocol):
 class DictationRoute:
     application: str | None
     mode: str
+    focus_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -47,10 +48,12 @@ class ModeRouter:
 
     def route(self) -> DictationRoute:
         application = self._app_detector.detect()
+        focus_identity = getattr(self._app_detector, "focus_identity", None)
+        focus_id = focus_identity() if focus_identity is not None else None
         if not application:
-            return DictationRoute(None, self._default_mode)
+            return DictationRoute(None, self._default_mode, focus_id)
         normalized = application.lower()
         for rule in self._rules:
             if any(keyword in normalized for keyword in rule.keywords):
-                return DictationRoute(application, rule.mode)
-        return DictationRoute(application, self._default_mode)
+                return DictationRoute(application, rule.mode, focus_id)
+        return DictationRoute(application, self._default_mode, focus_id)

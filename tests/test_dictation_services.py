@@ -73,6 +73,30 @@ def test_dictation_transcription_reports_terminal_failure(tmp_path, settings):
         service.transcribe_file(path)
 
 
+def test_terminal_service_errors_do_not_expose_downstream_secret(tmp_path, settings):
+    path = tmp_path / "audio.wav"
+    path.write_bytes(b"wav")
+    secret = "Bearer ACCEPTANCE_SECRET_SENTINEL"
+    transcription, _ = transcription_client(*[RuntimeError(secret)] * 3)
+    rewriting, _ = rewrite_client(*[RuntimeError(secret)] * 3)
+
+    with pytest.raises(RuntimeError) as transcription_error:
+        TranscriptionService(
+            settings,
+            client=transcription,
+            sleep=lambda _: None,
+        ).transcribe_file(path)
+    with pytest.raises(RuntimeError) as rewrite_error:
+        RewriteService(
+            settings,
+            client=rewriting,
+            sleep=lambda _: None,
+        ).rewrite("text", "email")
+
+    assert "ACCEPTANCE_SECRET_SENTINEL" not in str(transcription_error.value)
+    assert "ACCEPTANCE_SECRET_SENTINEL" not in str(rewrite_error.value)
+
+
 def test_raw_rewrite_bypasses_azure(settings):
     client, call = rewrite_client()
     service = RewriteService(settings, client=client)

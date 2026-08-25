@@ -1,9 +1,17 @@
 [project]
-name = "transient-memory-voice-assistant"
+name = "thoughtthread"
 version = "0.1.0"
 description = "A macOS-first voice capture assistant for short-term cognitive continuity."
 readme = "README.md"
 requires-python = ">=3.11"
+authors = [{ name = "Niniola" }]
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
 dependencies = [
     "azure-identity>=1.16.0",
     "numpy>=1.26.4",
@@ -23,8 +31,11 @@ dev = [
 [project.scripts]
 thoughtthread = "src.main:main"
 
+[project.urls]
+Repository = "https://github.com/Nini0la/ThoughtThread"
+
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
