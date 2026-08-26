@@ -21,6 +21,16 @@ class ResponseService:
             return self._due_items()
         if lowered.startswith("show recent tasks") or re.search(r"\blist\b.*\btasks\b", lowered):
             return self._recent_tasks()
+        if lowered.startswith("show recent reminders") or re.search(
+            r"\blist\b.*\breminders?\b", lowered
+        ):
+            return self._recent_reminders()
+        if lowered.startswith("show recent notes") or re.search(r"\blist\b.*\bnotes?\b", lowered):
+            return self._recent_notes()
+        if lowered.startswith("show recent context") or re.search(
+            r"\blist\b.*\bcontexts?\b", lowered
+        ):
+            return self._listed_context()
         keyword = _keyword_query(lowered)
         if keyword:
             return self._keyword_mentions(keyword)
@@ -33,7 +43,9 @@ class ResponseService:
         return "Recent context:\n" + _format_entries(entries)
 
     def _open_work(self) -> str:
-        entries = self.store.recent_entries(limit=10, entry_types=["TASK", "REMINDER"], statuses=["open"])
+        entries = self.store.recent_entries(
+            limit=10, entry_types=["TASK", "REMINDER"], statuses=["open"]
+        )
         if not entries:
             return "I do not see any open tasks or reminders."
         return "Open tasks and reminders:\n" + _format_entries(entries)
@@ -41,7 +53,9 @@ class ResponseService:
     def _due_items(self) -> str:
         entries = [
             entry
-            for entry in self.store.recent_entries(limit=20, entry_types=["TASK", "REMINDER"], statuses=["open"])
+            for entry in self.store.recent_entries(
+                limit=20, entry_types=["TASK", "REMINDER"], statuses=["open"]
+            )
             if entry.due_at
         ]
         if not entries:
@@ -53,6 +67,24 @@ class ResponseService:
         if not entries:
             return "I do not see any open tasks."
         return "Recent open tasks:\n" + _format_entries(entries)
+
+    def _recent_reminders(self) -> str:
+        entries = self.store.recent_entries(limit=10, entry_types=["REMINDER"], statuses=["open"])
+        if not entries:
+            return "I do not see any open reminders."
+        return "Recent open reminders:\n" + _format_entries(entries)
+
+    def _recent_notes(self) -> str:
+        entries = self.store.recent_entries(limit=10, entry_types=["NOTE"])
+        if not entries:
+            return "I do not see any recent notes."
+        return "Recent notes:\n" + _format_entries(entries)
+
+    def _listed_context(self) -> str:
+        entries = self.store.recent_entries(limit=10, entry_types=["CONTEXT"])
+        if not entries:
+            return "I do not have any recent context."
+        return "Recent context:\n" + _format_entries(entries)
 
     def _keyword_mentions(self, keyword: str) -> str:
         entries = self.store.search_entries(keyword, limit=10)
@@ -90,4 +122,3 @@ def _format_entries(entries: list[MemoryEntry]) -> str:
         status = f", {entry.status}" if entry.status != "open" else ""
         lines.append(f"- [{entry.entry_type}{status}] {entry.cleaned_text}{due}")
     return "\n".join(lines)
-

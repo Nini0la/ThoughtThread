@@ -1,2 +1,1 @@
-"""Transient memory voice assistant package."""
-
+"""ThoughtThread assistant package."""

@@ -1,31 +1,52 @@
 [project]
-name = "transient-memory-voice-assistant"
+name = "thoughtthread"
 version = "0.1.0"
 description = "A macOS-first voice capture assistant for short-term cognitive continuity."
 readme = "README.md"
 requires-python = ">=3.11"
+authors = [{ name = "Niniola" }]
+license = "MIT"
+license-files = ["LICENSE"]
+classifiers = [
+    "Operating System :: MacOS",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
 dependencies = [
     "azure-identity>=1.16.0",
+    "numpy>=1.26.4",
     "openai>=1.30.0",
     "pynput>=1.7.6",
     "python-dotenv>=1.0.1",
     "sounddevice>=0.4.6",
+    "soundfile>=0.12.1",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.2.0",
+    "ruff>=0.12.0",
 ]
 
 [project.scripts]
 thoughtthread = "src.main:main"
 
+[project.urls]
+Repository = "https://github.com/Nini0la/ThoughtThread"
+
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["src"]
+packages = [
+    "src",
+    "src.capabilities",
+    "src.capabilities.dictation",
+    "src.capabilities.read_aloud",
+    "src.events",
+    "src.platform_adapters",
+]
 
 [tool.uv]
 package = true
@@ -33,3 +54,7 @@ package = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100

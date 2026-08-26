@@ -35,4 +35,3 @@ def _is_retrieval_query(lowered: str) -> bool:
         r"^done with last task\b",
     ]
     return any(re.search(pattern, lowered) for pattern in retrieval_patterns)
-
