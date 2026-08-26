@@ -1,8 +1,8 @@
 # macOS Acceptance Run
 
-Status: automated and CI validation complete; interactive validation is blocked
-until the OpenCode host restarts with Accessibility permission and Azure is
-configured locally
+Status: automated, CI, and live Azure validation complete; interactive
+validation is blocked until the OpenCode host restarts with the newly granted
+Accessibility permission
 
 Branch: `feature/unified-voice`
 
@@ -15,15 +15,53 @@ prove. Complete it before approving a merge into the default branch.
 
 | Field | Value |
 |---|---|
-| Date | 2026-08-25 |
+| Date | 2026-08-26 |
 | macOS version | 15.4 (24E248), arm64 |
 | Python version | 3.12.3 |
-| ThoughtThread commit | `7cf54cb` |
-| Terminal application | OpenCode host / Python 3.12 (restart pending) |
+| ThoughtThread commit | `4efc9b9` |
+| Terminal application | OpenCode host / Python 3.12 (Accessibility restart pending) |
 | Input device | MacBook Pro Microphone |
 | Output device | MacBook Pro Speakers |
 
-## Restart handoff
+## Current checkpoint
+
+Resumed on 2026-08-26:
+
+- Azure AD browser authentication was refreshed. Value-free token probes pass
+  for Azure Resource Manager and Cognitive Services.
+- Azure subscription **Visual Studio Enterprise Subscription - MPN**, resource
+  group **allofmines-core**, and Azure OpenAI account
+  **allofmines-azure-gpt** are used for acceptance.
+- A `whisper` deployment now runs model `whisper` version `001` with Standard
+  capacity 1 in West Europe. Its current retirement date is 2026-12-15.
+- A `gpt-4.1-mini` deployment now runs model `gpt-4.1-mini` version
+  `2025-04-14` with GlobalStandard capacity 1. Its current retirement date is
+  2027-04-14.
+- The ignored local `.env` contains the non-secret endpoint, deployment names,
+  and `USE_AZURE_AD_AUTH=true`. It contains no API key.
+- Live service probes pass: Azure rewrote a disposable test sentence and
+  transcribed synthetic local audio as `Thought Thread Acceptance Test`.
+- Python 3.12 was added and enabled in macOS Accessibility settings. A fresh
+  `AXIsProcessTrusted` probe still returned `not_trusted`, confirming that the
+  OpenCode host must be fully restarted once more.
+- No `thoughtthread listen` process is running, and no physical acceptance row
+  has been marked as passing.
+
+After restarting, first run this value-free permission probe:
+
+```bash
+uv run python -c 'from ApplicationServices import AXIsProcessTrusted; print("accessibility=" + ("trusted" if AXIsProcessTrusted() else "not_trusted"))'
+```
+
+If it reports `trusted`, start the disposable acceptance listener and continue
+with the pending rows below:
+
+```bash
+MEMORY_DB_PATH=/tmp/thoughtthread-acceptance.sqlite3 \
+  uv run thoughtthread listen
+```
+
+## Previous restart handoff
 
 Last updated on 2026-08-25:
 
